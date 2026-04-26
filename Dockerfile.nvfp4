@@ -1,0 +1,31 @@
+# vLLM serving image for Qwen3.6-27B-NVFP4 on RTX 5090 (Blackwell)
+# Based on: https://github.com/aliez-ren/vllm-qwen3.5-nvfp4-sm120
+#
+# Switches to cu130-nightly for latest Blackwell/NVFP4 fixes and drops
+# INT4-specific dependencies.
+#
+# Build:  docker build -f Dockerfile.nvfp4 -t vllm-nvfp4:local .
+# Run:    ./run-nvfp4.sh
+
+FROM vllm/vllm-openai:cu130-nightly
+
+# NVFP4 does not need auto-round (INT4/Marlin only)
+# If you need extra python deps, add them here.
+
+# Copy patches (applied idempotently at runtime by entrypoint)
+COPY patches/vllm-36325.diff /tmp/vllm-36325.diff
+COPY patches/patch_tolist_cudagraph.py /usr/local/bin/patch_tolist_cudagraph.py
+COPY patches/patch_pr40798_workspace.py /usr/local/bin/patch_pr40798_workspace.py
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+
+# Apply the Blackwell TMA fix at build time if the diff still applies
+RUN cd /usr/local/lib/python3.12/dist-packages/vllm 2>/dev/null && \
+    patch -p2 < /tmp/vllm-36325.diff || true && \
+    rm -f /tmp/vllm-36325.diff
+
+RUN chmod +x /usr/local/bin/entrypoint.sh \
+             /usr/local/bin/patch_tolist_cudagraph.py \
+             /usr/local/bin/patch_pr40798_workspace.py
+
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+CMD []

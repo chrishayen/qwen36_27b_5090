@@ -1,0 +1,23 @@
+[project]
+name = "vllm-nvfp4"
+version = "0.1.0"
+description = "Local vLLM runner for Qwen3.6-27B-NVFP4 on RTX 5090"
+requires-python = ">=3.12"
+dependencies = [
+    "vllm>=0.19.1",
+    "torch>=2.7.0",
+]
+
+[project.scripts]
+vllm-nvfp4-serve = "vllm_nvfp4.serve:main"
+
+[[tool.uv.index]]
+name = "vllm-nightly"
+url = "https://wheels.vllm.ai/nightly"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/vllm_nvfp4"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

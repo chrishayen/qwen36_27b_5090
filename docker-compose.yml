@@ -1,0 +1,94 @@
+services:
+  vllm:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: vllm-fast:local
+    container_name: vllm-fast
+    restart: unless-stopped
+
+    # GPU access
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+    # vLLM OpenAI API server port
+    ports:
+      - "8000:8000"
+
+    # Cache downloaded models and compilation artifacts in named volumes
+    volumes:
+      - huggingface-cache:/root/.cache/huggingface
+      - vllm-torch-cache:/root/.cache/vllm
+      - torch-ext-cache:/root/.cache/torch_extensions
+
+    # Environment variables from the Reddit recipe
+    environment:
+      # Sampler / memory / performance
+      - VLLM_USE_FLASHINFER_SAMPLER=1
+      - VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS=1
+      - VLLM_ALLOW_LONG_MAX_MODEL_LEN=1
+      - VLLM_MARLIN_USE_ATOMIC_ADD=1
+      - VLLM_FLOAT32_MATMUL_PRECISION=high
+
+      # PyTorch / CUDA allocator tuning
+      - PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True,max_split_size_mb:512
+
+      # NCCL (single-GPU, disable P2P to avoid errors on some laptop chipsets)
+      - NCCL_CUMEM_ENABLE=0
+      - NCCL_P2P_DISABLE=1
+
+      # Threading
+      - OMP_NUM_THREADS=1
+      - CUDA_DEVICE_MAX_CONNECTIONS=8
+
+    # Healthcheck
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+
+    # Command line — mirrors the Reddit recipe exactly
+    command:
+      - "--model"
+      - "Lorbus/Qwen3.6-27B-int4-AutoRound"
+      - "--quantization"
+      - "auto_round"
+      - "--dtype"
+      - "float16"
+      - "--attention-backend"
+      - "flashinfer"
+      - "--kv-cache-dtype"
+      - "fp8_e5m2"
+      - "--max-model-len"
+      - "75000"
+      - "--gpu-memory-utilization"
+      - "0.97"
+      - "--max-num-seqs"
+      - "1"
+      - "--max-num-batched-tokens"
+      - "2048"
+      - "--language-model-only"
+      - "--enable-prefix-caching"
+      - "--enable-chunked-prefill"
+      - "--enable-auto-tool-choice"
+      - "--tool-call-parser"
+      - "qwen3_coder"
+      - "--reasoning-parser"
+      - "qwen3"
+      - "--speculative-config"
+      - '{"method":"mtp","num_speculative_tokens":3}'
+      # Uncomment to expose the OpenAI API on all interfaces (0.0.0.0)
+      # - "--host"
+      # - "0.0.0.0"
+
+volumes:
+  huggingface-cache:
+  vllm-torch-cache:
+  torch-ext-cache:
